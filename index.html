@@ -1,0 +1,2088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>5v5 Arcade Hoops: Weight & Dribbling Physics</title>
+    <style>
+        body {
+            background-color: #222;
+            color: #fff;
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #main-menu, #settings-menu {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            width: 100vw;
+            background-color: #111;
+            background-image: radial-gradient(circle, #333 10%, transparent 10%), radial-gradient(circle, #333 10%, transparent 10%);
+            background-size: 20px 20px;
+            background-position: 0 0, 10px 10px;
+            position: absolute;
+            top: 0; left: 0;
+            z-index: 100;
+        }
+        .menu-title {
+            font-size: 70px;
+            color: #f90;
+            text-shadow: 4px 4px 0 #fff, 8px 8px 0 #e74c3c;
+            margin-bottom: 40px;
+            letter-spacing: 2px;
+            text-align: center;
+        }
+        .menu-btn {
+            background-color: #f90;
+            color: #111;
+            border: 4px solid #fff;
+            padding: 15px 40px;
+            font-size: 24px;
+            font-weight: bold;
+            font-family: 'Courier New', Courier, monospace;
+            cursor: pointer;
+            margin: 15px;
+            border-radius: 10px;
+            width: 350px;
+            transition: transform 0.1s, background-color 0.2s;
+            box-shadow: 0 6px 0 #fff;
+        }
+        .menu-btn:hover {
+            transform: translateY(2px);
+            box-shadow: 0 4px 0 #fff;
+            background-color: #ffaa33;
+        }
+        .menu-btn:active {
+            transform: translateY(6px);
+            box-shadow: 0 0 0 #fff;
+        }
+        .settings-panel {
+            background: #222;
+            border: 3px solid #fff;
+            padding: 20px 30px;
+            border-radius: 10px;
+            width: 500px;
+            margin-bottom: 20px;
+        }
+        .settings-row {
+            margin: 12px 0;
+            font-size: 18px;
+        }
+        .slider-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        input[type=range] {
+            width: 55%;
+            cursor: pointer;
+        }
+        #custom-options {
+            transition: opacity 0.2s;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 2px dashed #555;
+        }
+        #pts-container {
+            text-align: center;
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            background: #111;
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid #555;
+        }
+        #game-ui {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+        #scoreboard {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 1200px;
+            background: #111;
+            padding: 15px 25px;
+            border: 3px solid #f90;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            box-sizing: border-box;
+            font-size: 24px;
+            font-weight: bold;
+        }
+        .team { display: flex; flex-direction: column; align-items: center; width: 200px; }
+        .score { font-size: 40px; color: #f90; }
+        .clock-container { display: flex; flex-direction: column; align-items: center; }
+        #clock { color: #fff; font-size: 36px; }
+        #shot-clock { color: #f1c40f; font-size: 28px; margin-top: -5px; }
+        .shot-clock-danger { color: #e74c3c !important; }
+        #quarter-info { font-size: 18px; color: #aaa; margin-top: 5px; }
+        canvas {
+            background-color: #d2a679;
+            border: 5px solid #fff;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        #controls {
+            margin-top: 15px;
+            background: #111;
+            padding: 15px;
+            border-radius: 5px;
+            width: 1200px;
+            box-sizing: border-box;
+            font-size: 14px;
+            line-height: 1.5;
+            text-align: center;
+        }
+        .key { background: #333; padding: 2px 6px; border-radius: 4px; border: 1px solid #555;}
+    </style>
+</head>
+<body>
+
+    <div id="main-menu">
+        <div class="menu-title">ARCADE HOOPS</div>
+        <button class="menu-btn" onclick="startGame('PLAY')">PLAY 5v5</button>
+        <button class="menu-btn" onclick="startGame('SIM')">SIMULATE MATCH</button>
+        <button class="menu-btn" onclick="startGame('FREEPLAY')">FREE PLAY</button>
+        <button class="menu-btn" style="background-color: #aaa;" onclick="openSettings()">SETTINGS</button>
+    </div>
+
+    <div id="settings-menu" style="display: none;">
+        <div class="menu-title" style="font-size: 50px;">SETTINGS</div>
+        <div class="settings-panel">
+            
+            <div class="settings-row slider-container">
+                <span>Quarter Length: <strong id="val-qtr" style="color: #f1c40f;">2:00</strong></span>
+                <input type="range" id="custom-qtr" min="30" max="300" step="30" value="120" oninput="updateSliders('qtr')">
+            </div>
+
+            <div class="settings-row slider-container" style="margin-top: 20px; border-top: 2px dashed #555; padding-top: 20px;">
+                <span>My Position: <strong id="val-pos" style="color: #3498db;">PG</strong></span>
+                <input type="range" id="custom-pos" min="0" max="4" value="0" oninput="updatePositionConstraints()">
+            </div>
+
+            <div style="text-align: center; margin: 20px 0 15px 0; border-top: 2px dashed #555; padding-top: 15px;">
+                <label style="margin-right: 20px; font-size: 20px;">
+                    <input type="radio" name="statMode" id="mode-random" checked onchange="toggleCustomSettings()"> Random Stats
+                </label>
+                <label style="font-size: 20px;">
+                    <input type="radio" name="statMode" id="mode-custom" onchange="toggleCustomSettings()"> Custom Build
+                </label>
+            </div>
+            
+            <div id="custom-options" style="opacity: 0.3; pointer-events: none; border-top: none; padding-top: 0; margin-top: 0;">
+                
+                <div id="pts-container">
+                    Points Available: <span id="pts-rem" style="color: #2ecc71;">25</span>
+                </div>
+
+                <div class="settings-row slider-container">
+                    <span>Height: <strong id="val-height">6'2"</strong></span>
+                    <input type="range" id="custom-height" min="70" max="76" value="74" oninput="updateSliders('hgt')">
+                </div>
+                <div class="settings-row slider-container">
+                    <span>Weight: <strong id="val-weight">180 lbs</strong></span>
+                    <input type="range" id="custom-weight" min="160" max="200" value="180" oninput="updateSliders('wgt')">
+                </div>
+                <div class="settings-row" style="font-size: 12px; color: #aaa; text-align: center; margin-top: -8px;">
+                    * Weight determines Strength and Playmaking Caps. Height & Weight affect Speed.
+                </div>
+
+                <div class="settings-row slider-container" style="margin-top: 20px;">
+                    <span>Shooting: <strong id="val-shoot" style="color: #2ecc71;">80/99</strong></span>
+                    <input type="range" id="custom-shooting" min="40" max="99" value="80" oninput="updateSliders('shoot')">
+                </div>
+                <div class="settings-row slider-container">
+                    <span>Strength: <strong id="val-str" style="color: #e74c3c;">55/70</strong></span>
+                    <input type="range" id="custom-strength" min="40" max="70" value="55" oninput="updateSliders('str')">
+                </div>
+                <div class="settings-row slider-container">
+                    <span>Defense: <strong id="val-def" style="color: #9b59b6;">65/85</strong></span>
+                    <input type="range" id="custom-defense" min="40" max="85" value="65" oninput="updateSliders('def')">
+                </div>
+                <div class="settings-row slider-container">
+                    <span>Playmaking: <strong id="val-play" style="color: #f39c12;">75/99</strong></span>
+                    <input type="range" id="custom-playmaking" min="40" max="99" value="75" oninput="updateSliders('play')">
+                </div>
+            </div>
+        </div>
+        <button class="menu-btn" onclick="closeSettings()">SAVE & BACK</button>
+    </div>
+
+    <div id="game-ui">
+        <div id="scoreboard">
+            <div class="team">
+                <span>BLUE TEAM</span>
+                <span class="score" id="score-player">0</span>
+            </div>
+            <div class="clock-container">
+                <div id="clock">2:00</div>
+                <div id="shot-clock">24</div>
+                <div id="quarter-info">QUARTER 1</div>
+            </div>
+            <div class="team" id="red-team-score-container">
+                <span>RED TEAM</span>
+                <span class="score" id="score-cpu">0</span>
+            </div>
+        </div>
+
+        <canvas id="gameCanvas" width="1200" height="600"></canvas>
+
+        <div id="controls"></div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        let gameState = "MENU"; 
+        let gameMode = "PLAY"; 
+        let isSimMode = false;
+        let quarter = 1;
+        let timeRemaining = 120; 
+        let shotClock = 24;
+        let lastClockTime = Date.now();
+        
+        let lastFrameTime = performance.now();
+        let globalTimer = 0;
+        let lastDefEvalTime = 0;
+        let lastFtTime = 0;
+
+        let popups = [];
+        let scorePlayer = 0;
+        let scoreCpu = 0;
+
+        let foulData = { active: false, shooter: null, shotsTotal: 0, shotsTaken: 0, ballBackTo: null, state: 'IDLE' };
+
+        const leftHoop = { x: 60, y: 300, radius: 15 };
+        const rightHoop = { x: 1140, y: 300, radius: 15 };
+        const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
+        
+        let blueTeam = [];
+        let redTeam = [];
+        let player = null;
+        let ball = {};
+
+        let customSettings = {
+            enabled: false,
+            position: 0,
+            height: 74,
+            weight: 180,
+            shooting: 80,
+            strength: 55,
+            defense: 65,
+            playmaking: 75,
+            quarterLength: 120 
+        };
+
+        function openSettings() {
+            document.getElementById("main-menu").style.display = "none";
+            document.getElementById("settings-menu").style.display = "flex";
+            updatePositionConstraints(); 
+        }
+
+        function closeSettings() {
+            customSettings.enabled = document.getElementById("mode-custom").checked;
+            customSettings.position = parseInt(document.getElementById("custom-pos").value);
+            customSettings.height = parseInt(document.getElementById("custom-height").value);
+            customSettings.weight = parseInt(document.getElementById("custom-weight").value);
+            customSettings.shooting = parseInt(document.getElementById("custom-shooting").value);
+            customSettings.strength = parseInt(document.getElementById("custom-strength").value);
+            customSettings.defense = parseInt(document.getElementById("custom-defense").value);
+            customSettings.playmaking = parseInt(document.getElementById("custom-playmaking").value);
+            customSettings.quarterLength = parseInt(document.getElementById("custom-qtr").value);
+
+            document.getElementById("settings-menu").style.display = "none";
+            document.getElementById("main-menu").style.display = "flex";
+        }
+
+        function toggleCustomSettings() {
+            let isCustom = document.getElementById("mode-custom").checked;
+            let panel = document.getElementById("custom-options");
+            if (isCustom) {
+                panel.style.opacity = "1";
+                panel.style.pointerEvents = "auto";
+            } else {
+                panel.style.opacity = "0.3";
+                panel.style.pointerEvents = "none";
+            }
+        }
+
+        function updatePositionConstraints() {
+            let posIndex = parseInt(document.getElementById("custom-pos").value);
+            document.getElementById("val-pos").innerText = POSITIONS[posIndex];
+            
+            let hgtSlider = document.getElementById("custom-height");
+            let wgtSlider = document.getElementById("custom-weight");
+            let shootSlider = document.getElementById("custom-shooting");
+            let defSlider = document.getElementById("custom-defense");
+
+            let minH, maxH, minW, maxW, maxShoot, maxDef;
+            switch(posIndex) {
+                case 0: minH=70; maxH=76; minW=160; maxW=200; maxShoot=99; maxDef=85; break; // PG
+                case 1: minH=75; maxH=80; minW=180; maxW=220; maxShoot=95; maxDef=90; break; // SG
+                case 2: minH=78; maxH=82; minW=200; maxW=240; maxShoot=85; maxDef=90; break; // SF
+                case 3: minH=80; maxH=84; minW=220; maxW=260; maxShoot=75; maxDef=95; break; // PF
+                case 4: minH=82; maxH=88; minW=240; maxW=290; maxShoot=70; maxDef=99; break; // C
+            }
+            
+            hgtSlider.min = minH; hgtSlider.max = maxH;
+            wgtSlider.min = minW; wgtSlider.max = maxW;
+            shootSlider.max = maxShoot; defSlider.max = maxDef;
+            
+            if (parseInt(hgtSlider.value) < minH) hgtSlider.value = minH;
+            if (parseInt(hgtSlider.value) > maxH) hgtSlider.value = maxH;
+            if (parseInt(wgtSlider.value) < minW) wgtSlider.value = minW;
+            if (parseInt(wgtSlider.value) > maxW) wgtSlider.value = maxW;
+
+            if (parseInt(shootSlider.value) > maxShoot) shootSlider.value = maxShoot;
+            if (parseInt(defSlider.value) > maxDef) defSlider.value = maxDef;
+            
+            updateSliders('pos');
+        }
+
+        function updateSliders(changed) {
+            let qtrSlider = document.getElementById("custom-qtr");
+
+            if (changed === 'qtr') {
+                let qTime = parseInt(qtrSlider.value);
+                let m = Math.floor(qTime / 60);
+                let s = qTime % 60;
+                document.getElementById("val-qtr").innerText = m + ":" + (s < 10 ? "0" : "") + s;
+                return;
+            }
+
+            let shootSlider = document.getElementById("custom-shooting");
+            let strSlider = document.getElementById("custom-strength");
+            let defSlider = document.getElementById("custom-defense");
+            let playSlider = document.getElementById("custom-playmaking");
+            let wgtSlider = document.getElementById("custom-weight");
+
+            let shootVal = parseInt(shootSlider.value);
+            let strVal = parseInt(strSlider.value);
+            let defVal = parseInt(defSlider.value);
+            let playVal = parseInt(playSlider.value);
+            let weightVal = parseInt(wgtSlider.value);
+
+            // Dynamic caps for Str and Play based exclusively on Weight
+            let maxStr = Math.floor(60 + ((weightVal - 160) / 130) * 39);
+            let maxPlay = Math.floor(99 - ((weightVal - 160) / 130) * 39);
+
+            strSlider.max = maxStr;
+            playSlider.max = maxPlay;
+
+            if (strVal > maxStr) { strVal = maxStr; strSlider.value = strVal; }
+            if (playVal > maxPlay) { playVal = maxPlay; playSlider.value = playVal; }
+
+            let maxPoints = 140; 
+            let totalSpent = (shootVal - 40) + (strVal - 40) + (defVal - 40) + (playVal - 40);
+
+            if (totalSpent > maxPoints && changed && changed !== 'hgt' && changed !== 'wgt' && changed !== 'pos') {
+                let excess = totalSpent - maxPoints;
+                if (changed === 'shoot') { shootVal = Math.max(40, shootVal - excess); shootSlider.value = shootVal; }
+                else if (changed === 'str') { strVal = Math.max(40, strVal - excess); strSlider.value = strVal; }
+                else if (changed === 'def') { defVal = Math.max(40, defVal - excess); defSlider.value = defVal; }
+                else if (changed === 'play') { playVal = Math.max(40, playVal - excess); playSlider.value = playVal; }
+                totalSpent = maxPoints;
+            }
+
+            let pointsRemaining = maxPoints - totalSpent;
+            let ptsColor = pointsRemaining === 0 ? "#e74c3c" : "#2ecc71";
+            document.getElementById("pts-rem").innerText = pointsRemaining;
+            document.getElementById("pts-rem").style.color = ptsColor;
+
+            document.getElementById("val-shoot").innerText = shootVal + "/" + shootSlider.max;
+            document.getElementById("val-str").innerText = strVal + "/" + strSlider.max;
+            document.getElementById("val-def").innerText = defVal + "/" + defSlider.max;
+            document.getElementById("val-play").innerText = playVal + "/" + playSlider.max;
+            document.getElementById("val-weight").innerText = weightVal + " lbs";
+            
+            let hgtSlider = document.getElementById("custom-height");
+            let h = parseInt(hgtSlider.value);
+            let feet = Math.floor(h / 12);
+            let inches = h % 12;
+            document.getElementById("val-height").innerText = `${feet}'${inches}"`;
+        }
+
+        updatePositionConstraints();
+
+        function generateStat(id, statType) {
+            let isOutlier = Math.random() < 0.15; 
+            if (statType === 'height') {
+                switch(id) {
+                    case 0: return 70 + Math.random() * 6; 
+                    case 1: return 75 + Math.random() * 5; 
+                    case 2: return 78 + Math.random() * 4; 
+                    case 3: return 80 + Math.random() * 4; 
+                    case 4: return 82 + Math.random() * 6; 
+                    default: return 78;
+                }
+            }
+            if (statType === 'weight') {
+                switch(id) {
+                    case 0: return 160 + Math.random() * 40; 
+                    case 1: return 180 + Math.random() * 40; 
+                    case 2: return 200 + Math.random() * 40; 
+                    case 3: return 220 + Math.random() * 40; 
+                    case 4: return 240 + Math.random() * 50; 
+                    default: return 200;
+                }
+            }
+            if (statType === 'shooting') {
+                if (isOutlier) return 65 + Math.random() * 30; 
+                switch(id) {
+                    case 0: return 80 + Math.random() * 19; 
+                    case 1: return 75 + Math.random() * 20; 
+                    case 2: return 65 + Math.random() * 20; 
+                    case 3: return 50 + Math.random() * 25; 
+                    case 4: return 40 + Math.random() * 25; 
+                    default: return 70;
+                }
+            }
+            if (statType === 'defense') {
+                if (isOutlier) return 60 + Math.random() * 35; 
+                switch(id) {
+                    case 0: return 65 + Math.random() * 20; 
+                    case 1: return 70 + Math.random() * 20; 
+                    case 2: return 75 + Math.random() * 15; 
+                    case 3: return 70 + Math.random() * 25; 
+                    case 4: return 80 + Math.random() * 19; 
+                    default: return 60;
+                }
+            }
+        }
+
+        function getSpeedForHW(hInches, weightLbs) {
+            let hPenalty = (hInches - 70) * 0.035;
+            let wPenalty = (weightLbs - 160) * 0.007;
+            let baseSpeed = 4.2 - hPenalty - wPenalty;
+            let variance = (Math.random() * 0.2) - 0.1; 
+            let finalBase = Math.max(2.0, baseSpeed + variance);
+            return {
+                base: finalBase,
+                sprint: finalBase + 1.6 + (Math.random() * 0.3)
+            };
+        }
+
+        function getDribbleSpeed(rawSpeed, playmaking) {
+            let multiplier = 0.65 + (playmaking / 99) * 0.35;
+            return rawSpeed * multiplier;
+        }
+
+        function getBodyUpMultiplier(ent) {
+            if (!ent.hasBall) return 1.0;
+            let mult = 1.0;
+            let opposingTeam = blueTeam.includes(ent) ? redTeam : blueTeam;
+            opposingTeam.forEach(def => {
+                let dist = Math.hypot(def.x - ent.x, def.y - ent.y);
+                if (dist < 50) { 
+                    let strDiff = def.strength - ent.strength;
+                    if (strDiff > 0) {
+                        mult *= Math.max(0.1, 1 - (strDiff / 60)); 
+                    } else {
+                        mult *= 0.85; 
+                    }
+                }
+            });
+            return mult;
+        }
+
+        function initRosters() {
+            blueTeam = [];
+            redTeam = [];
+            
+            const blueOffSpots = [ {x: 760, y: 300}, {x: 880, y: 120}, {x: 880, y: 480}, {x: 1140, y: 50}, {x: 1140, y: 550} ];
+            const redOffSpots = [ {x: 440, y: 300}, {x: 320, y: 120}, {x: 320, y: 480}, {x: 60, y: 50}, {x: 60, y: 550} ];
+
+            let userPos = (gameMode !== 'SIM') ? customSettings.position : 0;
+            let teamSize = gameMode === 'FREEPLAY' ? 1 : 5;
+
+            for(let i=0; i<teamSize; i++) {
+                if (gameMode === 'FREEPLAY' && i !== userPos) continue; 
+                
+                let h = generateStat(i, 'height');
+                let w = generateStat(i, 'weight');
+                let shoot = generateStat(i, 'shooting');
+                let def = generateStat(i, 'defense');
+
+                let maxStr = Math.floor(60 + ((w - 160) / 130) * 39);
+                let maxPlay = Math.floor(99 - ((w - 160) / 130) * 39);
+                let str = Math.max(40, maxStr - (Math.random() * 15));
+                let play = Math.max(40, maxPlay - (Math.random() * 15));
+
+                if (i === userPos && customSettings.enabled && gameMode !== 'SIM') {
+                    h = customSettings.height;
+                    w = customSettings.weight;
+                    shoot = customSettings.shooting;
+                    str = customSettings.strength;
+                    def = customSettings.defense;
+                    play = customSettings.playmaking;
+                } else if (i === userPos && !customSettings.enabled && gameMode !== 'SIM') {
+                    w = 200; str = 65; def = 65; play = 75;
+                }
+
+                let speeds = getSpeedForHW(h, w);
+
+                blueTeam.push({
+                    id: i, x: gameMode === 'FREEPLAY' ? 600 : 300, y: gameMode === 'FREEPLAY' ? 300 : 120 + (i*90), 
+                    height: h, weight: w,
+                    radius: 11 + ((h - 70) * 0.25), 
+                    color: i === userPos && !isSimMode ? "#2980b9" : "#5dade2", 
+                    speed: speeds.base, sprintSpeed: speeds.sprint, 
+                    stamina: 100, 
+                    strength: str, 
+                    shooting: shoot,
+                    defense: def,
+                    playmaking: play,
+                    hasBall: false, isShooting: false, shotCharge: 0,
+                    targetX: blueOffSpots[i].x, targetY: blueOffSpots[i].y, 
+                    baseTargetX: blueOffSpots[i].x, baseTargetY: blueOffSpots[i].y, passTimer: 0,
+                    stunTimer: 0, isContesting: false, isoMoves: 0, sprinting: false,
+                    guardTarget: i 
+                });
+            }
+
+            if (gameMode !== 'FREEPLAY') {
+                for(let i=0; i<5; i++) {
+                    let h = generateStat(i, 'height');
+                    let w = generateStat(i, 'weight');
+                    let speeds = getSpeedForHW(h, w);
+
+                    let maxStr = Math.floor(60 + ((w - 160) / 130) * 39);
+                    let maxPlay = Math.floor(99 - ((w - 160) / 130) * 39);
+
+                    redTeam.push({
+                        id: i, x: 900, y: 120 + (i*90), 
+                        height: h, weight: w,
+                        radius: 11 + ((h - 70) * 0.25),
+                        color: "#e74c3c", 
+                        speed: speeds.base, sprintSpeed: speeds.sprint, 
+                        strength: Math.max(40, maxStr - (Math.random() * 15)),
+                        shooting: generateStat(i, 'shooting'), 
+                        defense: generateStat(i, 'defense'),
+                        playmaking: Math.max(40, maxPlay - (Math.random() * 15)),
+                        hasBall: false, isShooting: false, actionTimer: 0,
+                        guardTarget: i, targetShotDist: Math.random() * 180 + 60,
+                        targetX: redOffSpots[i].x, targetY: redOffSpots[i].y,
+                        baseTargetX: redOffSpots[i].x, baseTargetY: redOffSpots[i].y,
+                        sprinting: false, stunTimer: 0, isContesting: false, isoMoves: 0,
+                        stamina: 100
+                    });
+                }
+            }
+            
+            player = blueTeam.find(p => p.id === userPos) || blueTeam[0];
+            
+            let startingBallHandler = gameMode === 'FREEPLAY' ? player : blueTeam.find(p => p.id === 0);
+            if (!startingBallHandler) startingBallHandler = player; 
+            startingBallHandler.hasBall = true;
+
+            ball = { 
+                x: 0, y: 0, radius: 6, color: "#e67e22", isLoose: false, isPass: false, 
+                isLob: false, passSpeed: 14, targetReceiver: null, vx: 0, vy: 0, z: 0, 
+                vz: 0, holder: startingBallHandler, isDirectedShot: false, isFouled: false, 
+                targetHoop: rightHoop, passIgnore: null, lastHolder: null, points: 2,
+                frontcourtEstablished: false, isFreeThrow: false 
+            };
+        }
+
+        let keys = {};
+        window.addEventListener("keydown", e => { keys[e.code] = true; handleSinglePress(e.code); });
+        window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+        function returnToMenu() {
+            gameState = "MENU";
+            document.getElementById("main-menu").style.display = "flex";
+            document.getElementById("game-ui").style.display = "none";
+        }
+
+        function handleSinglePress(code) {
+            if (code === "Escape") {
+                returnToMenu();
+                return;
+            }
+
+            if (gameState === "GAME_OVER") return;
+            if (gameState !== "PLAYING" || player.stunTimer > 0 || isSimMode) return;
+
+            if (foulData.active && player === foulData.shooter && foulData.state === 'SHOOTING') {
+                if ((code === "Space" || code === "KeyK") && !player.isShooting) {
+                    player.isShooting = true;
+                }
+                return;
+            }
+            if (foulData.active) return; 
+
+            let isLobModifier = keys["KeyQ"];
+            let mates = blueTeam.filter(tm => tm !== player);
+
+            if (player.hasBall) {
+                if (code === "KeyJ" && gameMode !== 'FREEPLAY') passBallFromPlayer(false);
+                if (code === "KeyL" && gameMode !== 'FREEPLAY') passBallFromPlayer(true); 
+                if (code === "KeyU" && mates[0]) executePass(player, mates[0], isLobModifier);
+                if (code === "KeyI" && mates[1]) executePass(player, mates[1], isLobModifier);
+                if (code === "KeyO" && mates[2]) executePass(player, mates[2], isLobModifier);
+                if (code === "KeyP" && mates[3]) executePass(player, mates[3], isLobModifier);
+            } else {
+                if (code === "KeyJ" && ball.holder && blueTeam.includes(ball.holder) && gameMode !== 'FREEPLAY') {
+                    let laneClearance = getPassingLaneClearance(ball.holder, player, redTeam);
+                    let forceLob = laneClearance < 30;
+                    executePass(ball.holder, player, forceLob);
+                }
+                if (code === "KeyJ" && ball.holder && redTeam.includes(ball.holder) && gameMode !== 'FREEPLAY') {
+                    attemptSteal(player, ball.holder);
+                }
+            }
+        }
+
+        function startGame(mode) {
+            gameMode = mode;
+            isSimMode = (mode === 'SIM');
+            gameState = "PLAYING";
+            scorePlayer = 0;
+            scoreCpu = 0;
+            quarter = 1;
+            timeRemaining = customSettings.quarterLength;
+            shotClock = 24;
+            foulData.active = false;
+            foulData.state = 'IDLE';
+            
+            initRosters();
+            
+            document.getElementById("main-menu").style.display = "none";
+            document.getElementById("game-ui").style.display = "flex";
+            
+            let controlsEl = document.getElementById("controls");
+            let redTeamScoreEl = document.getElementById("red-team-score-container");
+            let shotClockEl = document.getElementById("shot-clock");
+            
+            if (isSimMode) {
+                controlsEl.innerHTML = "<strong>SIMULATION MODE:</strong> Watch the AI battle it out.<br><em>Press <span class=\"key\">ESC</span> to return to the Main Menu.</em>";
+                redTeamScoreEl.style.opacity = "1";
+                shotClockEl.style.display = "block";
+            } else if (gameMode === 'FREEPLAY') {
+                controlsEl.innerHTML = "<strong>FREE PLAY:</strong> Move: <span class=\"key\">WASD</span> | Sprint: <span class=\"key\">Shift</span> | Shoot: Hold <span class=\"key\">K</span> or <span class=\"key\">Space</span><br><em>Press <span class=\"key\">ESC</span> to return to the Main Menu.</em>";
+                redTeamScoreEl.style.opacity = "0.2"; 
+                shotClockEl.style.display = "none";
+            } else {
+                controlsEl.innerHTML = "<strong>OFFENSE:</strong> Move: <span class=\"key\">WASD</span> | Sprint: <span class=\"key\">Shift</span> | Shoot: Hold <span class=\"key\">K</span> or <span class=\"key\">Space</span> | Pass: <span class=\"key\">J</span> | Lob: <span class=\"key\">L</span><br><strong>PLAYMAKING:</strong> Icon Pass: <span class=\"key\">U I O P</span> (Hold <span class=\"key\">Q</span> for Icon Lob) | Call Pass/Steal: <span class=\"key\">J</span>";
+                redTeamScoreEl.style.opacity = "1";
+                shotClockEl.style.display = "block";
+            }
+
+            lastClockTime = Date.now();
+            lastFrameTime = performance.now();
+            globalTimer = 0;
+            lastDefEvalTime = 0;
+            lastFtTime = 0;
+            
+            gameLoop();
+        }
+
+        function gameLoop() {
+            if (gameState === "MENU") return;
+            
+            let now = performance.now();
+            let dt = now - lastFrameTime;
+            lastFrameTime = now;
+            
+            let dtMult = Math.min(dt / 16.6667, 3);
+            
+            update(dtMult);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function update(dtMult) {
+            if (gameState !== "PLAYING") return;
+            
+            globalTimer += dtMult;
+
+            if (foulData.active && (foulData.state === 'SETUP' || foulData.state === 'SHOOTING' || foulData.state === 'FLIGHT')) {
+                handleFreeThrows(dtMult);
+                handleBallPhysics(dtMult);
+                handlePopups(dtMult);
+                return;
+            }
+
+            if (gameMode !== 'FREEPLAY') {
+                let now = Date.now();
+                if (now - lastClockTime >= 1000) {
+                    timeRemaining--;
+                    
+                    if (ball.holder && !ball.isLoose && !ball.isPass) {
+                        shotClock--;
+                        
+                        let isBlue = blueTeam.includes(ball.holder);
+                        let inBackcourt = isBlue ? ball.holder.x < 600 : ball.holder.x > 600;
+
+                        if (shotClock <= 16 && inBackcourt && !ball.frontcourtEstablished) {
+                            addPopup("8 SEC VIOLATION!", ball.x, ball.y - 20, "#e74c3c");
+                            shotClock = 24;
+                            ball.frontcourtEstablished = false;
+                            let newTeam = isBlue ? redTeam : blueTeam;
+                            resetPositions(newTeam[0]);
+                        } else if (shotClock <= 0) {
+                            addPopup("SHOT CLOCK VIOLATION!", ball.x, ball.y - 20, "#e74c3c");
+                            shotClock = 24;
+                            ball.frontcourtEstablished = false;
+                            let newTeam = isBlue ? redTeam : blueTeam;
+                            resetPositions(newTeam[0]);
+                        }
+                    }
+
+                    lastClockTime = now; 
+                    if (timeRemaining <= 0) {
+                        quarter++;
+                        if (quarter > 4) gameState = "GAME_OVER";
+                        else { gameState = "QUARTER_BREAK"; setTimeout(() => { timeRemaining = customSettings.quarterLength; shotClock = 24; gameState = "PLAYING"; resetPositions(); }, 3000); }
+                    }
+                    updateUI();
+                }
+            } else {
+                updateUI(); 
+            }
+
+            if (ball.holder && gameMode !== 'FREEPLAY') {
+                let isBlue = blueTeam.includes(ball.holder);
+                let inFrontcourt = isBlue ? ball.holder.x >= 600 : ball.holder.x <= 600;
+                let inBackcourt = isBlue ? ball.holder.x < 600 : ball.holder.x > 600;
+
+                if (inFrontcourt) {
+                    ball.frontcourtEstablished = true;
+                } else if (ball.frontcourtEstablished && inBackcourt) {
+                    addPopup("BACKCOURT VIOLATION!", ball.x, ball.y - 20, "#e74c3c");
+                    shotClock = 24;
+                    ball.frontcourtEstablished = false;
+                    let newTeam = isBlue ? redTeam : blueTeam;
+                    resetPositions(newTeam[0]);
+                }
+            }
+
+            if (globalTimer - lastDefEvalTime >= 60 && gameMode !== 'FREEPLAY') {
+                lastDefEvalTime = globalTimer;
+                if (ball.holder && blueTeam.includes(ball.holder)) {
+                    evaluateDefensiveAssignments(redTeam, blueTeam);
+                } else if (ball.holder && redTeam.includes(ball.holder)) {
+                    evaluateDefensiveAssignments(blueTeam, redTeam, !isSimMode);
+                }
+            }
+
+            handlePlayerMovement(dtMult);
+            if (gameMode !== 'FREEPLAY') {
+                handleTeammateAI(dtMult);
+                handleCPUAI(dtMult);
+                resolveCollisions(); 
+            }
+            handleBallPhysics(dtMult);
+            handlePopups(dtMult);
+        }
+
+        function handleFreeThrows(dtMult) {
+            let s = foulData.shooter;
+            let targetHoop = blueTeam.includes(s) ? rightHoop : leftHoop;
+            let dir = targetHoop === leftHoop ? 1 : -1;
+
+            if (foulData.state === 'SETUP') {
+                s.x = targetHoop.x + dir * 150;
+                s.y = 300;
+                s.isShooting = false;
+                s.shotCharge = 0;
+                
+                let offTeam = blueTeam.includes(s) ? blueTeam : redTeam;
+                let defTeam = blueTeam.includes(s) ? redTeam : blueTeam;
+
+                let offMates = offTeam.filter(p => p !== s).sort((a,b) => b.height - a.height);
+                let defs = [...defTeam].sort((a,b) => b.height - a.height);
+
+                if(defs[0]) { defs[0].x = targetHoop.x + dir * 50; defs[0].y = 240; }
+                if(defs[1]) { defs[1].x = targetHoop.x + dir * 50; defs[1].y = 360; }
+                if(offMates[0]) { offMates[0].x = targetHoop.x + dir * 80; offMates[0].y = 240; }
+                if(offMates[1]) { offMates[1].x = targetHoop.x + dir * 80; offMates[1].y = 360; }
+                if(defs[2]) { defs[2].x = targetHoop.x + dir * 110; defs[2].y = 240; } 
+                
+                if(defs[3]) { defs[3].x = 600 + dir * 50; defs[3].y = 150; }
+                if(defs[4]) { defs[4].x = 600 + dir * 50; defs[4].y = 450; }
+                if(offMates[2]) { offMates[2].x = 600 - dir * 50; offMates[2].y = 250; }
+                if(offMates[3]) { offMates[3].x = 600 - dir * 50; offMates[3].y = 350; }
+
+                let all = blueTeam.concat(redTeam);
+                all.forEach(p => {
+                    p.stunTimer = 0; p.hasBall = false; p.isContesting = false; p.sprinting = false;
+                    p.isoMoves = 0; p.passTimer = 0; p.actionTimer = 0;
+                });
+
+                ball.holder = s;
+                ball.x = s.x + (blueTeam.includes(s) ? 15 : -15);
+                ball.y = s.y;
+                ball.z = 15;
+                ball.isLoose = false;
+                ball.isDirectedShot = false;
+
+                foulData.state = 'SHOOTING';
+                lastFtTime = globalTimer; 
+            } else if (foulData.state === 'SHOOTING') {
+                if (!s.isShooting) {
+                    ball.x = s.x + (blueTeam.includes(s) ? 15 : -15);
+                    ball.y = s.y;
+                    ball.z = 15;
+                    ball.holder = s;
+                }
+
+                if (s !== player || isSimMode) {
+                    if (globalTimer - lastFtTime >= 120) {
+                        let make = Math.random() < (s.shooting / 110);
+                        executeFreeThrowShot(s, make, targetHoop);
+                    }
+                } else {
+                    if (s.isShooting) {
+                        s.shotCharge += 2.5 * dtMult;
+                        if (s.shotCharge >= 100 || !(keys["Space"] || keys["KeyK"])) {
+                            let baseMargin = s.shooting / 8;
+                            let error = Math.abs(60 - s.shotCharge);
+                            executeFreeThrowShot(s, error < baseMargin, targetHoop);
+                            s.isShooting = false;
+                            s.shotCharge = 0;
+                        }
+                    }
+                }
+            }
+        }
+
+        function executeFreeThrowShot(shooter, isMake, targetHoop) {
+            shooter.hasBall = false;
+            ball.holder = null; 
+            ball.shooter = shooter;
+            ball.isDirectedShot = true;
+            ball.isLoose = true; 
+            ball.isMake = isMake;
+            ball.points = 1;
+            ball.isFreeThrow = true;
+
+            let isAirball = false;
+            if (!isMake) isAirball = Math.random() < 0.15;
+
+            let targetX, targetY;
+            if (isMake) {
+                targetX = targetHoop.x;
+                targetY = targetHoop.y;
+            } else if (isAirball) {
+                let offsetDist = 35 + Math.random() * 15;
+                let angle = Math.random() * Math.PI * 2;
+                targetX = targetHoop.x + Math.cos(angle) * offsetDist;
+                targetY = targetHoop.y + Math.sin(angle) * offsetDist;
+            } else {
+                let offsetDist = 8 + Math.random() * 12;
+                let angle = Math.random() * Math.PI * 2;
+                targetX = targetHoop.x + Math.cos(angle) * offsetDist;
+                targetY = targetHoop.y + Math.sin(angle) * offsetDist;
+            }
+
+            if (shooter === player && !isSimMode && gameMode !== 'FREEPLAY') {
+                if (isMake) addPopup("EXCELLENT!", shooter.x, shooter.y - 40, "#2ecc71");
+                else if (isAirball) addPopup("AIRBALL!", shooter.x, shooter.y - 40, "#e74c3c");
+                else addPopup("MISS", shooter.x, shooter.y - 40, "#e74c3c");
+            } else if (!isMake) {
+                if (isAirball) addPopup("AIRBALL!", shooter.x, shooter.y - 40, "#e74c3c");
+                else addPopup("MISS", shooter.x, shooter.y - 40, "#e74c3c");
+            }
+
+            let gravity = 0.35; let initialVz = 10; let flightFrames = (initialVz / gravity) * 2; 
+            ball.vx = (targetX - shooter.x) / flightFrames; 
+            ball.vy = (targetY - shooter.y) / flightFrames; 
+            ball.vz = initialVz; 
+            
+            foulData.state = 'FLIGHT';
+        }
+
+        function evaluateDefensiveAssignments(defendingTeam, attackingTeam, excludeUser = false) {
+            let availableDefenders = [...defendingTeam];
+            if (excludeUser) availableDefenders = availableDefenders.filter(d => d.id !== player.id);
+
+            let sortedAttackers = [...attackingTeam].sort((a, b) => {
+                if (a.hasBall) return -1;
+                if (b.hasBall) return 1;
+                return b.shooting - a.shooting; 
+            });
+
+            sortedAttackers.forEach(attacker => {
+                let bestDef = null; let bestScore = -Infinity;
+
+                availableDefenders.forEach(def => {
+                    let dist = Math.hypot(def.x - attacker.x, def.y - attacker.y);
+                    let heightDiff = Math.abs(def.height - attacker.height);
+                    let score = -dist; 
+                    
+                    score -= (heightDiff * 5); 
+                    if (def.guardTarget === attacker.id) score += 80;
+                    if (attacker.hasBall && dist < 120) score += 150;
+                    if (!attacker.hasBall && attacker.shooting > 70) score += (attacker.shooting / 2);
+
+                    if (score > bestScore) { bestScore = score; bestDef = def; }
+                });
+
+                if (bestDef) {
+                    bestDef.guardTarget = attacker.id;
+                    availableDefenders = availableDefenders.filter(d => d !== bestDef);
+                }
+            });
+        }
+
+        function attemptSteal(defender, attacker) {
+            let dist = Math.hypot(defender.x - attacker.x, defender.y - attacker.y);
+            if (dist < 40) {
+                let successChance = 0.1 + (defender.defense / 200); 
+                if (Math.random() < successChance) {
+                    attacker.hasBall = false; ball.isLoose = true; ball.holder = null;
+                    ball.vx = (Math.random() - 0.5) * 8; ball.vy = (Math.random() - 0.5) * 8; ball.vz = 4;
+                    addPopup("POKED LOOSE!", ball.x, ball.y - 20, "#2ecc71");
+                    shotClock = 24;
+                } else {
+                    defender.stunTimer = Math.max(15, 60 - (defender.defense / 2)); 
+                    addPopup("REACH IN", defender.x, defender.y - 20, "#e74c3c");
+                }
+            } else {
+                defender.stunTimer = 30;
+            }
+        }
+
+        function handlePlayerMovement(dtMult) {
+            if (isSimMode) return; 
+
+            if (player.stunTimer > 0) {
+                player.stunTimer = Math.max(0, player.stunTimer - dtMult);
+                return; 
+            }
+
+            let currentSpeed = player.speed;
+            player.isContesting = false;
+            
+            let isMovingInput = keys["KeyW"] || keys["KeyS"] || keys["KeyA"] || keys["KeyD"];
+            let isShootingInput = keys["Space"] || keys["KeyK"];
+
+            if (!player.hasBall && isShootingInput) {
+                currentSpeed = player.speed * 0.7; 
+                player.isContesting = true;
+            } else if ((keys["ShiftLeft"] || keys["ShiftRight"]) && isMovingInput && !player.isShooting) {
+                if (player.stamina > 0) {
+                    currentSpeed = player.sprintSpeed;
+                    player.stamina = Math.max(0, player.stamina - 1 * dtMult);
+                }
+            } else {
+                if (player.stamina < 100) player.stamina = Math.min(100, player.stamina + 0.5 * dtMult);
+            }
+
+            if (player.isShooting) {
+                currentSpeed = player.speed * 0.8;
+            } else if (player.hasBall) {
+                currentSpeed = getDribbleSpeed(currentSpeed, player.playmaking);
+            }
+
+            let dx = 0; let dy = 0;
+            if (keys["KeyW"]) dy -= 1;
+            if (keys["KeyS"]) dy += 1;
+            if (keys["KeyA"]) dx -= 1;
+            if (keys["KeyD"]) dx += 1;
+
+            if (dx !== 0 || dy !== 0) {
+                let length = Math.hypot(dx, dy);
+                let appliedSpeed = currentSpeed * getBodyUpMultiplier(player);
+                dx = (dx / length) * appliedSpeed * dtMult;
+                dy = (dy / length) * appliedSpeed * dtMult;
+                
+                player.x += dx;
+                player.y += dy;
+                
+                if (player.x < player.radius) player.x = player.radius;
+                if (player.x > canvas.width - player.radius) player.x = canvas.width - player.radius;
+                if (player.y < player.radius) player.y = player.radius;
+                if (player.y > canvas.height - player.radius) player.y = canvas.height - player.radius;
+            }
+
+            if (player.hasBall && isShootingInput) {
+                player.isShooting = true;
+                player.shotCharge += 2.5 * dtMult; 
+                if (player.shotCharge > 100) player.shotCharge = 100;
+            } else if (player.hasBall && !isShootingInput && player.isShooting) {
+                releaseShot(player, rightHoop);
+            }
+        }
+
+        function resolveCollisions() {
+            let allPlayers = blueTeam.concat(redTeam);
+            for(let iter = 0; iter < 3; iter++) {
+                for (let i = 0; i < allPlayers.length; i++) {
+                    for (let j = i + 1; j < allPlayers.length; j++) {
+                        let p1 = allPlayers[i]; let p2 = allPlayers[j];
+                        let dx = p2.x - p1.x; let dy = p2.y - p1.y;
+                        let dist = Math.hypot(dx, dy);
+                        let minDist = p1.radius + p2.radius;
+                        
+                        if (dist < minDist && dist > 0) {
+                            let overlap = minDist - dist;
+                            let nx = dx / dist; let ny = dy / dist;
+                            
+                            let p1BaseMass = Math.pow(p2.strength, 2); 
+                            let p2BaseMass = Math.pow(p1.strength, 2); 
+
+                            let p1Mass = p1BaseMass * (p1.stunTimer > 0 ? 0.2 : 1.0);
+                            let p2Mass = p2BaseMass * (p2.stunTimer > 0 ? 0.2 : 1.0);
+
+                            let totalMass = p1Mass + p2Mass;
+                            p1Mass /= totalMass;
+                            p2Mass /= totalMass;
+
+                            p1.x -= nx * (overlap * p1Mass); p1.y -= ny * (overlap * p1Mass);
+                            p2.x += nx * (overlap * p2Mass); p2.y += ny * (overlap * p2Mass);
+                        }
+                    }
+                }
+            }
+            allPlayers.forEach(p => {
+                p.x = Math.max(p.radius, Math.min(canvas.width - p.radius, p.x));
+                p.y = Math.max(p.radius, Math.min(canvas.height - p.radius, p.y));
+            });
+        }
+
+        function getDefensivePosition(man, hoopToDefend, sagDist) {
+            let angle = Math.atan2(man.y - hoopToDefend.y, man.x - hoopToDefend.x);
+            return { x: man.x - Math.cos(angle) * sagDist, y: man.y - Math.sin(angle) * sagDist };
+        }
+
+        function getContestPercent(shooter, targetHoop, opposingTeam) {
+            let maxContest = 0;
+            let primaryDefender = null;
+            opposingTeam.forEach(def => {
+                let d = Math.hypot(def.x - shooter.x, def.y - shooter.y);
+                if (d < 100) { 
+                    let angleToHoop = Math.atan2(targetHoop.y - shooter.y, targetHoop.x - shooter.x);
+                    let angleToDef = Math.atan2(def.y - shooter.y, def.x - shooter.x);
+                    let angleDiff = Math.abs(angleToHoop - angleToDef);
+                    if (angleDiff > Math.PI) angleDiff = 2 * Math.PI - angleDiff;
+                    
+                    if (angleDiff < Math.PI / 2) {
+                        let baseContest = Math.max(0, (100 - d) / 100); 
+                        let stanceMult = def.isContesting ? 1.0 : 0.15; 
+                        let defStatMult = 0.5 + (def.defense / 100); 
+                        let finalContest = baseContest * stanceMult * defStatMult;
+                        if (finalContest > maxContest) {
+                            maxContest = finalContest;
+                            primaryDefender = def;
+                        }
+                    }
+                }
+            });
+            return { pct: Math.min(1.0, maxContest), defender: primaryDefender };
+        }
+
+        function getClosestDefenderDist(attacker, defenders) {
+            let minDist = Infinity;
+            defenders.forEach(d => {
+                let dist = Math.hypot(d.x - attacker.x, d.y - attacker.y);
+                if (dist < minDist) minDist = dist;
+            });
+            return minDist;
+        }
+
+        function distToSegmentSquared(p, v, w) {
+            let l2 = (w.x - v.x) ** 2 + (w.y - v.y) ** 2;
+            if (l2 === 0) return (p.x - v.x) ** 2 + (p.y - v.y) ** 2;
+            let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+            t = Math.max(0, Math.min(1, t));
+            return (p.x - (v.x + t * (w.x - v.x))) ** 2 + (p.y - (v.y + t * (w.y - v.y))) ** 2;
+        }
+
+        function getPassingLaneClearance(passer, receiver, defenders) {
+            let minClearanceSq = Infinity;
+            defenders.forEach(d => {
+                let distSq = distToSegmentSquared(d, passer, receiver);
+                if (distSq < minClearanceSq) minClearanceSq = distSq;
+            });
+            return Math.sqrt(minClearanceSq);
+        }
+
+        function getBestPassOption(team, defenders, passer) {
+            let bestNormal = null; let bestLob = null;
+            let maxNormalScore = -Infinity; let maxLobScore = -Infinity;
+
+            let isBlue = blueTeam.includes(passer);
+
+            team.forEach(tm => {
+                if (tm === passer) return;
+                
+                let receiverInBackcourt = isBlue ? tm.x < 600 : tm.x > 600;
+                let nearBackcourt = isBlue ? tm.x < 620 : tm.x > 580;
+                
+                if (ball.frontcourtEstablished && (receiverInBackcourt || nearBackcourt)) return;
+
+                let openness = getClosestDefenderDist(tm, defenders) + (passer.playmaking / 2);
+                let laneClearance = getPassingLaneClearance(passer, tm, defenders);
+                
+                let scoreNormal = openness;
+                if (tm === ball.lastHolder) scoreNormal -= 50; 
+                
+                if (laneClearance > 25) { 
+                    if (scoreNormal > maxNormalScore) { maxNormalScore = scoreNormal; bestNormal = tm; }
+                }
+
+                let scoreLob = openness - 30; 
+                if (tm === ball.lastHolder) scoreLob -= 50;
+                
+                if (openness > 70) { 
+                    if (scoreLob > maxLobScore) { maxLobScore = scoreLob; bestLob = tm; }
+                }
+            });
+
+            if (bestNormal && maxNormalScore > 40) return { receiver: bestNormal, isLob: false };
+            if (bestLob && maxLobScore > 30) return { receiver: bestLob, isLob: true };
+            return { receiver: null, isLob: false };
+        }
+
+        function handleTeammateAI(dtMult) {
+            let blueHasPossession = (ball.holder && blueTeam.includes(ball.holder)) || (ball.isPass && blueTeam.includes(ball.lastHolder));
+
+            blueTeam.forEach(tm => {
+                if (tm === player && !isSimMode) return; 
+                if (tm.stunTimer > 0) { tm.stunTimer = Math.max(0, tm.stunTimer - dtMult); return; }
+
+                if (ball.isDirectedShot) {
+                    let activeSpeed = tm.speed;
+                    if (ball.targetHoop === rightHoop && tm.id < 3) {
+                        moveTo(tm, 300, 120 + (tm.id * 90), activeSpeed, dtMult); 
+                    } else {
+                        moveTo(tm, ball.targetHoop.x, ball.targetHoop.y, activeSpeed * 0.8, dtMult); 
+                    }
+                } else if (ball.isLoose) {
+                    moveTo(tm, ball.x, ball.y, tm.sprintSpeed, dtMult);
+                } else if (ball.isPass && ball.targetReceiver === tm) {
+                    moveTo(tm, ball.x, ball.y, tm.speed, dtMult); 
+                } else if (tm.hasBall) {
+                    let inBackcourt = tm.x < 600;
+
+                    if (inBackcourt && !ball.frontcourtEstablished) {
+                        tm.targetX = 720; 
+                        tm.targetY = 300; 
+                        tm.sprinting = true;
+                    }
+
+                    if (ball.frontcourtEstablished) {
+                        tm.targetX = Math.max(620, tm.targetX);
+                    }
+
+                    tm.passTimer += dtMult;
+                    let distToHoop = Math.hypot(rightHoop.x - tm.x, rightHoop.y - tm.y);
+                    let contestData = getContestPercent(tm, rightHoop, redTeam);
+                    let contestPct = contestData.pct;
+
+                    let laneToHoopClear = getPassingLaneClearance(tm, rightHoop, redTeam) > 40;
+                    
+                    if (tm.shooting < 65) {
+                        tm.targetShotDist = 30; 
+                    } else if (tm.shooting < 75 || laneToHoopClear) {
+                        tm.targetShotDist = 80; 
+                    } else {
+                        tm.targetShotDist = tm.shooting >= 85 ? 310 : 250; 
+                    }
+
+                    let activeSpeed = tm.sprinting ? tm.sprintSpeed : tm.speed;
+                    activeSpeed = getDribbleSpeed(activeSpeed, tm.playmaking);
+
+                    if (distToHoop > tm.targetShotDist) moveTo(tm, rightHoop.x, rightHoop.y, activeSpeed, dtMult);
+                    else moveTo(tm, tm.targetX, tm.targetY, activeSpeed, dtMult);
+
+                    if(tm.passTimer > (120 - tm.playmaking)) { 
+                        let madeDecision = false;
+                        let willShoot = false;
+
+                        if (!inBackcourt && distToHoop < 380) {
+                            if (distToHoop <= 120) willShoot = (contestPct < 0.4 || tm.targetShotDist >= distToHoop); 
+                            else if (distToHoop <= 240 && tm.shooting >= 65) willShoot = (contestPct < 0.3); 
+                            else if (distToHoop <= 290 && tm.shooting >= 75) willShoot = (contestPct < 0.2); 
+                            else if (distToHoop <= 330 && tm.shooting >= 85) willShoot = (contestPct < 0.1); 
+                        }
+
+                        if (willShoot) {
+                            if (distToHoop > 100) {
+                                tm.targetX = tm.x; tm.targetY = tm.y;
+                            }
+                            tm.isShooting = true; 
+                            if (distToHoop <= 100 && contestPct < 0.2) tm.shotCharge = Math.random() * 5 + 55;
+                            else tm.shotCharge = Math.random() * 20 + 40; 
+                            
+                            releaseShot(tm, rightHoop); tm.passTimer = 0; tm.sprinting = false; tm.isoMoves = 0; madeDecision = true;
+                            tm.targetShotDist = tm.shooting < 70 ? 40 : (Math.random() > 0.5 ? 280 : 100);
+                        } else if (contestPct >= 0.35 || (distToHoop > 240 && tm.shooting < 75)) {
+                            let option = getBestPassOption(blueTeam, redTeam, tm);
+                            if (option.receiver) {
+                                executePass(tm, option.receiver, option.isLob);
+                                tm.sprinting = false; tm.isoMoves = 0; madeDecision = true;
+                            }
+                        } 
+                        
+                        if (!madeDecision && tm.passTimer > 200) {
+                            let backup = blueTeam.find(p => p !== tm && (!ball.frontcourtEstablished || p.x >= 620));
+                            if (backup) executePass(tm, backup, true);
+                            madeDecision = true;
+                        }
+                        
+                        if (!madeDecision && tm.passTimer > 60) {
+                            if (tm.isoMoves < 2 && contestPct > 0.2 && !inBackcourt) {
+                                let closestDefDist = Infinity; let closestDef = null;
+                                redTeam.forEach(d => {
+                                    let dist = Math.hypot(d.x - tm.x, d.y - tm.y);
+                                    if (dist < closestDefDist) { closestDefDist = dist; closestDef = d; }
+                                });
+
+                                if (closestDef && closestDefDist < 60) {
+                                    let moveType = Math.random();
+                                    if (moveType > 0.5) {
+                                        closestDef.stunTimer = 15; 
+                                        tm.targetX = rightHoop.x; tm.targetY = rightHoop.y;
+                                        tm.passTimer = 20; tm.sprinting = true; tm.isoMoves++;
+                                    } else {
+                                        let angleToHoop = Math.atan2(rightHoop.y - tm.y, rightHoop.x - tm.x);
+                                        let dodgeAngle = angleToHoop + (Math.random() > 0.5 ? Math.PI/2 : -Math.PI/2); 
+                                        tm.targetX = Math.max(10, Math.min(canvas.width - 10, tm.x + Math.cos(dodgeAngle) * 60));
+                                        tm.targetY = Math.max(10, Math.min(canvas.height - 10, tm.y + Math.sin(dodgeAngle) * 60));
+                                        
+                                        if (ball.frontcourtEstablished) tm.targetX = Math.max(620, tm.targetX);
+
+                                        tm.passTimer = 20; tm.sprinting = true; tm.isoMoves++;
+                                    }
+                                }
+                            } else if (!inBackcourt) {
+                                tm.targetX = rightHoop.x; tm.targetY = rightHoop.y; tm.sprinting = true; tm.isoMoves = 0;
+                            }
+                        }
+                    }
+                } else if (blueHasPossession) {
+                    if (Math.random() < 0.002 && gameMode !== 'FREEPLAY') {
+                        let mates = blueTeam.filter(p => p !== tm && p !== ball.holder && p !== player);
+                        if (mates.length > 0) {
+                            let partner = mates[Math.floor(Math.random() * mates.length)];
+                            let tempX = tm.baseTargetX; let tempY = tm.baseTargetY;
+                            tm.baseTargetX = partner.baseTargetX; tm.baseTargetY = partner.baseTargetY;
+                            partner.baseTargetX = tempX; partner.baseTargetY = tempY;
+                        }
+                    }
+
+                    let defDist = getClosestDefenderDist(tm, redTeam);
+                    
+                    if (defDist < 30 && Math.random() < 0.05) { 
+                        tm.targetX = rightHoop.x; tm.targetY = rightHoop.y; tm.sprinting = true;
+                    } else if (defDist < 40 && Math.random() < 0.03) { 
+                        tm.targetX = tm.baseTargetX + (Math.random() * 140 - 70);
+                        tm.targetY = tm.baseTargetY + (Math.random() * 140 - 70);
+                        tm.targetX = Math.max(600, Math.min(canvas.width - 20, tm.targetX));
+                        tm.targetY = Math.max(20, Math.min(canvas.height - 20, tm.targetY));
+                    } else if (defDist > 70 && Math.random() < 0.02) {
+                        tm.targetX = tm.baseTargetX; tm.targetY = tm.baseTargetY;
+                        tm.sprinting = false;
+                    }
+
+                    if (ball.frontcourtEstablished) {
+                        tm.targetX = Math.max(620, tm.targetX);
+                    }
+
+                    let activeSpeed = tm.sprinting ? tm.sprintSpeed : tm.speed;
+                    moveTo(tm, tm.targetX, tm.targetY, activeSpeed, dtMult);
+
+                } else {
+                    let match = redTeam[tm.guardTarget];
+                    let sagDist = Math.max(10, 60 - (tm.defense / 2));
+                    let defTarget = getDefensivePosition(match, leftHoop, sagDist);
+                    
+                    if (quarter <= 3 && match.x > 600) {
+                        let clampX = tm.id === 0 ? 580 : 580 - (tm.id * 80);
+                        defTarget.x = Math.min(clampX, defTarget.x); 
+                    }
+
+                    let distToTarget = Math.hypot(tm.x - defTarget.x, tm.y - defTarget.y);
+                    
+                    let moveSpeed = tm.speed;
+                    if (distToTarget > 60 && tm.stamina > 20) {
+                        moveSpeed = tm.sprintSpeed; 
+                        tm.stamina -= 1 * dtMult;
+                    } else if (tm.stamina < 100) {
+                        tm.stamina = Math.min(100, tm.stamina + 0.5 * dtMult);
+                    }
+
+                    moveTo(tm, defTarget.x, defTarget.y, moveSpeed, dtMult);
+                    
+                    let distToMatch = Math.hypot(tm.x - match.x, tm.y - match.y);
+                    tm.isContesting = (match.hasBall && distToMatch < 80);
+
+                    if (distToMatch < 40 && match.hasBall && Math.random() < (tm.defense / 4000)) attemptSteal(tm, ball.holder);
+                }
+            });
+        }
+
+        function handleCPUAI(dtMult) {
+            let redHasPossession = (ball.holder && redTeam.includes(ball.holder)) || (ball.isPass && redTeam.includes(ball.lastHolder));
+
+            redTeam.forEach(cpu => {
+                if (cpu.stunTimer > 0) { cpu.stunTimer = Math.max(0, cpu.stunTimer - dtMult); return; }
+
+                if (ball.isDirectedShot) {
+                    let activeSpeed = cpu.speed;
+                    if (ball.targetHoop === leftHoop && cpu.id < 3) {
+                        moveTo(cpu, 900, 120 + (cpu.id * 90), activeSpeed, dtMult); 
+                    } else {
+                        moveTo(cpu, ball.targetHoop.x, ball.targetHoop.y, activeSpeed * 0.8, dtMult); 
+                    }
+                } else if (ball.isLoose) {
+                    moveTo(cpu, ball.x, ball.y, cpu.sprintSpeed, dtMult);
+                } else if (ball.isPass && ball.targetReceiver === cpu) {
+                    moveTo(cpu, ball.x, ball.y, cpu.speed, dtMult);
+                } else if (cpu.hasBall) {
+                    let distToHoop = Math.hypot(leftHoop.x - cpu.x, leftHoop.y - cpu.y);
+                    let contestData = getContestPercent(cpu, leftHoop, blueTeam);
+                    let contestPct = contestData.pct;
+                    let inBackcourt = cpu.x > 600;
+                    
+                    let laneToHoopClear = getPassingLaneClearance(cpu, leftHoop, blueTeam) > 40;
+                    
+                    if (cpu.shooting < 65) {
+                        cpu.targetShotDist = 30; 
+                    } else if (cpu.shooting < 75 || laneToHoopClear) {
+                        cpu.targetShotDist = 80; 
+                    } else {
+                        cpu.targetShotDist = cpu.shooting >= 85 ? 310 : 250; 
+                    }
+
+                    if (inBackcourt && !ball.frontcourtEstablished) {
+                        cpu.targetX = 480;
+                        cpu.targetY = 300;
+                        cpu.sprinting = true;
+                    }
+                    
+                    if (ball.frontcourtEstablished) {
+                        cpu.targetX = Math.min(580, cpu.targetX);
+                    }
+
+                    let activeSpeed = cpu.sprinting ? cpu.sprintSpeed : cpu.speed;
+                    activeSpeed = getDribbleSpeed(activeSpeed, cpu.playmaking);
+
+                    if (distToHoop > cpu.targetShotDist) moveTo(cpu, leftHoop.x, leftHoop.y, activeSpeed, dtMult);
+                    else moveTo(cpu, cpu.targetX, cpu.targetY, activeSpeed, dtMult);
+
+                    cpu.actionTimer += dtMult;
+                    if (cpu.actionTimer > (120 - cpu.playmaking)) {
+                        let madeDecision = false;
+                        let willShoot = false;
+
+                        if (!inBackcourt && distToHoop < 380) {
+                            if (distToHoop <= 120) willShoot = (contestPct < 0.4 || cpu.targetShotDist >= distToHoop); 
+                            else if (distToHoop <= 240 && cpu.shooting >= 65) willShoot = (contestPct < 0.3); 
+                            else if (distToHoop <= 290 && cpu.shooting >= 75) willShoot = (contestPct < 0.2); 
+                            else if (distToHoop <= 330 && cpu.shooting >= 85) willShoot = (contestPct < 0.05); 
+                        }
+
+                        if (willShoot) {
+                            if (distToHoop > 100) {
+                                cpu.targetX = cpu.x; cpu.targetY = cpu.y;
+                            }
+                            cpu.isShooting = true; 
+                            if (distToHoop <= 100 && contestPct < 0.2) cpu.shotCharge = Math.random() * 5 + 55; 
+                            else cpu.shotCharge = Math.random() * 20 + 40; 
+
+                            releaseShot(cpu, leftHoop); cpu.actionTimer = 0; cpu.sprinting = false; cpu.isoMoves = 0;
+                            cpu.targetShotDist = cpu.shooting < 70 ? 40 : (Math.random() > 0.5 ? 280 : 100); 
+                            madeDecision = true;
+                        } else if (contestPct >= 0.35 || (distToHoop > 240 && cpu.shooting < 75)) {
+                            let option = getBestPassOption(redTeam, blueTeam, cpu);
+                            if (option.receiver) {
+                                executePass(cpu, option.receiver, option.isLob);
+                                cpu.sprinting = false; cpu.isoMoves = 0; madeDecision = true;
+                            }
+                        } 
+                        
+                        if (!madeDecision && cpu.actionTimer > 200) {
+                            let backup = redTeam.find(p => p !== cpu && (!ball.frontcourtEstablished || p.x <= 580));
+                            if (backup) executePass(cpu, backup, true);
+                            madeDecision = true;
+                        }
+
+                        if (!madeDecision && cpu.actionTimer > 60) {
+                            if (cpu.isoMoves < 2 && contestPct > 0.2 && !inBackcourt) {
+                                let closestDefDist = Infinity; let closestDef = null;
+                                blueTeam.forEach(d => {
+                                    let dist = Math.hypot(d.x - cpu.x, d.y - cpu.y);
+                                    if (dist < closestDefDist) { closestDefDist = dist; closestDef = d; }
+                                });
+
+                                if (closestDef && closestDefDist < 60) {
+                                    let moveType = Math.random();
+                                    if (moveType > 0.5) {
+                                        closestDef.stunTimer = 15; 
+                                        cpu.targetX = leftHoop.x; cpu.targetY = leftHoop.y;
+                                        cpu.actionTimer = 20; cpu.sprinting = true; cpu.isoMoves++;
+                                    } else {
+                                        let angleToHoop = Math.atan2(leftHoop.y - cpu.y, leftHoop.x - cpu.x);
+                                        let dodgeAngle = angleToHoop + (Math.random() > 0.5 ? Math.PI/2 : -Math.PI/2);
+                                        cpu.targetX = Math.max(10, Math.min(canvas.width - 10, cpu.x + Math.cos(dodgeAngle) * 60));
+                                        cpu.targetY = Math.max(10, Math.min(canvas.height - 10, cpu.y + Math.sin(dodgeAngle) * 60));
+                                        
+                                        if (ball.frontcourtEstablished) cpu.targetX = Math.min(580, cpu.targetX);
+
+                                        cpu.actionTimer = 20; cpu.sprinting = true; cpu.isoMoves++;
+                                    }
+                                }
+                            } else if (!inBackcourt) {
+                                cpu.targetX = leftHoop.x; cpu.targetY = leftHoop.y; cpu.sprinting = true; cpu.isoMoves = 0;
+                            }
+                        }
+                    }
+                } else if (redHasPossession) {
+                    if (Math.random() < 0.002 && gameMode !== 'FREEPLAY') {
+                        let mates = redTeam.filter(p => p !== cpu && p !== ball.holder);
+                        if (mates.length > 0) {
+                            let partner = mates[Math.floor(Math.random() * mates.length)];
+                            let tempX = cpu.baseTargetX; let tempY = cpu.baseTargetY;
+                            cpu.baseTargetX = partner.baseTargetX; cpu.baseTargetY = partner.baseTargetY;
+                            partner.baseTargetX = tempX; partner.baseTargetY = tempY;
+                        }
+                    }
+
+                    let defDist = getClosestDefenderDist(cpu, blueTeam);
+                    if (defDist < 30 && Math.random() < 0.05) {
+                        cpu.targetX = leftHoop.x; cpu.targetY = leftHoop.y; cpu.sprinting = true;
+                    } else if (defDist < 40 && Math.random() < 0.03) {
+                        cpu.targetX = cpu.baseTargetX + (Math.random() * 140 - 70);
+                        cpu.targetY = cpu.baseTargetY + (Math.random() * 140 - 70);
+                        cpu.targetX = Math.max(20, Math.min(580, cpu.targetX));
+                        cpu.targetY = Math.max(20, Math.min(canvas.height - 20, cpu.targetY));
+                    } else if (defDist > 70 && Math.random() < 0.02) {
+                        cpu.targetX = cpu.baseTargetX; cpu.targetY = cpu.baseTargetY;
+                        cpu.sprinting = false;
+                    }
+                    let activeSpeed = cpu.sprinting ? cpu.sprintSpeed : cpu.speed;
+                    moveTo(cpu, cpu.targetX, cpu.targetY, activeSpeed, dtMult);
+
+                } else {
+                    let match = blueTeam[cpu.guardTarget];
+                    let sagDist = Math.max(10, 60 - (cpu.defense / 2));
+                    let defTarget = getDefensivePosition(match, rightHoop, sagDist);
+                    
+                    if (quarter <= 3 && match.x < 600) {
+                        let clampX = cpu.id === 0 ? 620 : 620 + (cpu.id * 80);
+                        defTarget.x = Math.max(clampX, defTarget.x); 
+                    }
+
+                    let distToTarget = Math.hypot(cpu.x - defTarget.x, cpu.y - defTarget.y);
+                    
+                    let moveSpeed = cpu.speed;
+                    if (distToTarget > 60 && cpu.stamina > 20) {
+                        moveSpeed = cpu.sprintSpeed; 
+                        cpu.stamina -= 1 * dtMult;
+                    } else if (cpu.stamina < 100) {
+                        cpu.stamina = Math.min(100, cpu.stamina + 0.5 * dtMult);
+                    }
+
+                    moveTo(cpu, defTarget.x, defTarget.y, moveSpeed, dtMult);
+                    
+                    let distToMatch = Math.hypot(cpu.x - match.x, cpu.y - match.y);
+                    cpu.isContesting = (match.hasBall && distToMatch < 80);
+
+                    if (distToMatch < 40 && match.hasBall && Math.random() < (cpu.defense / 4000)) attemptSteal(cpu, ball.holder);
+                }
+            });
+        }
+
+        function moveTo(ent, tx, ty, speed, dtMult) {
+            let dx = tx - ent.x; let dy = ty - ent.y;
+            let dist = Math.hypot(dx, dy);
+            let appliedSpeed = speed * getBodyUpMultiplier(ent);
+            let step = appliedSpeed * dtMult;
+            if (dist > step) {
+                ent.x += (dx / dist) * step; ent.y += (dy / dist) * step;
+            } else {
+                ent.x += dx; ent.y += dy;
+            }
+        }
+
+        function passBallFromPlayer(isLob) {
+            let closest = null; let minDist = Infinity;
+            blueTeam.forEach(tm => {
+                if(tm === player) return;
+                
+                let receiverInBackcourt = tm.x < 600;
+                let nearBackcourt = tm.x < 620;
+                if (ball.frontcourtEstablished && (receiverInBackcourt || nearBackcourt)) return;
+
+                let dist = Math.hypot(tm.x - player.x, tm.y - player.y);
+                if(dist < minDist) { minDist = dist; closest = tm; }
+            });
+            if (closest) executePass(player, closest, isLob);
+        }
+
+        function executePass(passer, receiver, isLob = false) {
+            passer.hasBall = false; ball.isLoose = false; ball.isPass = true; ball.isLob = isLob;
+            ball.isDirectedShot = false; ball.targetReceiver = receiver; ball.passIgnore = passer; 
+            ball.lastHolder = passer; ball.holder = null;
+            shotClock = 24; 
+            updateUI();
+
+            let passSpeed = 10 + (passer.playmaking / 10);
+
+            if (isLob) {
+                let errorX = 0; let errorY = 0;
+                let isMovingFast = false;
+                if (passer === player && !isSimMode && gameMode !== 'FREEPLAY') isMovingFast = keys["KeyW"] || keys["KeyS"] || keys["KeyA"] || keys["KeyD"];
+                else isMovingFast = Math.hypot(passer.x - passer.targetX, passer.y - passer.targetY) > 1.5;
+
+                let errorMult = Math.max(0.1, (100 - passer.playmaking) / 50);
+
+                if (isMovingFast) { errorX = (Math.random() - 0.5) * 80 * errorMult; errorY = (Math.random() - 0.5) * 80 * errorMult; }
+                let targetX = receiver.x + errorX; let targetY = receiver.y + errorY;
+
+                let initialVz = 9; let flightFrames = (initialVz / 0.35) * 2; 
+                ball.vx = (targetX - passer.x) / flightFrames; ball.vy = (targetY - passer.y) / flightFrames; ball.vz = initialVz;
+                if (passer.color === player.color && !isSimMode && gameMode !== 'FREEPLAY') addPopup(isMovingFast ? "BAD LOB!" : "LOB PASS", passer.x, passer.y - 20, isMovingFast ? "#e74c3c" : "#3498db");
+            } else {
+                let flightFrames = Math.max(8, 24 - (passer.playmaking / 6)); 
+                ball.vx = (receiver.x - passer.x) / flightFrames; ball.vy = (receiver.y - passer.y) / flightFrames; ball.vz = 4;
+            }
+            ball.passSpeed = passSpeed;
+
+            if (passer.passTimer !== undefined) passer.passTimer = 0;
+            if (passer.actionTimer !== undefined) passer.actionTimer = 0;
+            if (passer.sprinting !== undefined) passer.sprinting = false;
+            if (passer.isoMoves !== undefined) passer.isoMoves = 0;
+        }
+
+        function releaseShot(shooter, targetHoop) {
+            shooter.hasBall = false; shooter.isShooting = false; ball.isLoose = true; ball.isPass = false;
+            ball.holder = null; ball.targetHoop = targetHoop; ball.passIgnore = null; ball.lastHolder = null; 
+            
+            let opposingTeam = blueTeam.includes(shooter) ? redTeam : blueTeam;
+            let contestData = getContestPercent(shooter, targetHoop, opposingTeam);
+            let contestPct = contestData.pct;
+
+            let isMoving = false;
+            if (shooter === player && !isSimMode) isMoving = keys["KeyW"] || keys["KeyS"] || keys["KeyA"] || keys["KeyD"];
+            else isMoving = Math.hypot(shooter.x - shooter.targetX, shooter.y - shooter.targetY) > 1.5;
+
+            let distToHoop = Math.hypot(targetHoop.x - shooter.x, targetHoop.y - shooter.y);
+            let distPenalty = Math.max(0, (distToHoop - 50) / 40); 
+            let movingPenalty = isMoving ? 3 : 0; 
+            let pts = distToHoop >= 280 ? 3 : 2;
+
+            shotClock = 24; 
+            updateUI();
+
+            let isFouled = false;
+            ball.isFouled = false;
+            if (contestPct > 0.4 && contestData.defender && gameMode !== 'FREEPLAY') {
+                let def = contestData.defender;
+                let foulChance = 0.05 + (def.sprinting ? 0.15 : 0) + ((def.strength - shooter.strength) * 0.002);
+                if (Math.random() < foulChance) {
+                    isFouled = true;
+                    ball.isFouled = true;
+                    addPopup("FOUL!", shooter.x, shooter.y - 20, "#f1c40f");
+                }
+            }
+
+            let baseMargin;
+            let minMargin = 2;
+
+            if ((shooter !== player || isSimMode) && distToHoop <= 100) {
+                movingPenalty = 1; 
+            }
+
+            if (distToHoop <= 100) {
+                if (contestData.defender && gameMode !== 'FREEPLAY') {
+                    let heightDiff = shooter.height - contestData.defender.height;
+                    contestPct -= (heightDiff * 0.025);
+                    contestPct = Math.max(0, Math.min(1, contestPct));
+                }
+                baseMargin = Math.max(8, 16 - movingPenalty); 
+            } else {
+                let shotMultiplier = shooter.shooting / 100;
+                let deepRangePenalty = 0;
+                
+                if (distToHoop > 310) {
+                    let excessDist = distToHoop - 310;
+                    let ratingShortfall = Math.max(0, 88 - shooter.shooting);
+                    deepRangePenalty = excessDist * (ratingShortfall * 0.06); 
+                    if (shooter.shooting < 80) deepRangePenalty += excessDist * 0.4;
+                    minMargin = 0.2; 
+                }
+
+                baseMargin = Math.max(minMargin, (14 - distPenalty - movingPenalty - deepRangePenalty) * (shotMultiplier * 1.2));
+            }
+
+            if (isFouled) baseMargin *= 0.3; 
+            let errorMargin = baseMargin * (1 - (contestPct * 0.85)); 
+            
+            let idealCharge = 60; 
+            let timingError = Math.abs(idealCharge - shooter.shotCharge);
+            
+            let isMake = false;
+            let isAirball = false;
+            let luckyRoll = false;
+
+            if (timingError <= errorMargin) {
+                isMake = true;
+            } else {
+                let errorSeverity = timingError - errorMargin;
+                let luckyChance = distToHoop <= 100 ? 0.35 : 0.08;
+                
+                if (distToHoop > 310 && shooter.shooting < 85) luckyChance = 0.005;
+
+                if (errorSeverity <= 12 && Math.random() < luckyChance && !isFouled) {
+                    isMake = true;
+                    luckyRoll = true;
+                } else if (errorSeverity > 25) {
+                    isAirball = true;
+                }
+            }
+
+            let targetX, targetY;
+            if (isMake) {
+                targetX = targetHoop.x;
+                targetY = targetHoop.y;
+            } else if (isAirball) {
+                let offsetDist = 35 + Math.random() * 15;
+                let angle = Math.random() * Math.PI * 2;
+                targetX = targetHoop.x + Math.cos(angle) * offsetDist;
+                targetY = targetHoop.y + Math.sin(angle) * offsetDist;
+            } else {
+                let offsetDist = 8 + Math.random() * 12;
+                let angle = Math.random() * Math.PI * 2;
+                targetX = targetHoop.x + Math.cos(angle) * offsetDist;
+                targetY = targetHoop.y + Math.sin(angle) * offsetDist;
+            }
+
+            if (shooter === player && !isSimMode && gameMode !== 'FREEPLAY') {
+                if (isMake && !luckyRoll) {
+                    addPopup("EXCELLENT!", shooter.x, shooter.y - 40, "#2ecc71");
+                } else if (isMake && luckyRoll) {
+                    addPopup("LUCKY ROLL!", shooter.x, shooter.y - 40, "#f1c40f");
+                } else if (isAirball) {
+                    addPopup("AIRBALL!", shooter.x, shooter.y - 40, "#e74c3c");
+                } else {
+                    if (contestPct > 0.2 && !isFouled) addPopup(Math.round(contestPct * 100) + "% CONTESTED", shooter.x, shooter.y - 40, "#e74c3c");
+                    else if (isMoving && !isFouled) addPopup("BAD MOVING SHOT", shooter.x, shooter.y - 40, "#e74c3c");
+                    else if (!isFouled) addPopup("SLIGHTLY OFF", shooter.x, shooter.y - 40, "#f1c40f");
+                }
+                
+                if (isMake && !luckyRoll && contestPct > 0.4 && !isFouled) addPopup(Math.round(contestPct * 100) + "% CONTESTED", shooter.x, shooter.y - 60, "#e74c3c");
+            }
+
+            if (isFouled) {
+                if (isMake) addPopup("AND 1!", shooter.x, shooter.y - 60, "#f90");
+                
+                setTimeout(() => {
+                    foulData.active = true; 
+                    foulData.shooter = shooter; 
+                    foulData.shotsTaken = 0;
+                    foulData.shotsTotal = isMake ? 1 : pts;
+                    foulData.ballBackTo = blueTeam.includes(shooter) ? redTeam[0] : blueTeam[0];
+                    foulData.state = 'SETUP';
+                }, 800);
+            }
+
+            shooter.shotCharge = 0;
+            ball.shooter = shooter;
+            let gravity = 0.35; let initialVz = 10; let flightFrames = (initialVz / gravity) * 2; 
+
+            ball.vx = (targetX - shooter.x) / flightFrames; ball.vy = (targetY - shooter.y) / flightFrames; ball.vz = initialVz; 
+            ball.isDirectedShot = true; ball.isMake = isMake; ball.points = pts; 
+            ball.isFreeThrow = false;
+            
+            if (shooter.isoMoves !== undefined) shooter.isoMoves = 0;
+        }
+
+        function handleBallPhysics(dtMult) {
+            if (ball.isPass) {
+                if (ball.isLob) {
+                    ball.x += ball.vx * dtMult; ball.y += ball.vy * dtMult; ball.z += ball.vz * dtMult; ball.vz -= 0.35 * dtMult;
+                    if (ball.targetReceiver) { ball.targetReceiver.targetX = ball.x; ball.targetReceiver.targetY = ball.y; }
+                    if (ball.z <= 25) {
+                        let caught = false;
+                        let allPlayers = blueTeam.concat(redTeam);
+                        for (let p of allPlayers) {
+                            if (p === ball.passIgnore && ball.z > 10) continue; 
+                            let grabRadius = p === player && !isSimMode ? (p.radius + ball.radius + 15) : (p.radius + ball.radius);
+                            if (Math.hypot(p.x - ball.x, p.y - ball.y) < grabRadius) {
+                                let isMovingFast = false;
+                                if (p === player && !isSimMode) isMovingFast = keys["ShiftLeft"] || keys["ShiftRight"];
+                                else isMovingFast = Math.hypot(p.x - p.targetX, p.y - p.targetY) > 3;
+
+                                if (isMovingFast && Math.random() < 0.3) {
+                                    ball.isPass = false; ball.isLoose = true;
+                                    ball.vz = 5; ball.vx = (Math.random() - 0.5) * 4; ball.vy = (Math.random() - 0.5) * 4;
+                                    if (gameMode !== 'FREEPLAY') addPopup("FUMBLE!", p.x, p.y - 20, "#f1c40f"); caught = true; break;
+                                } else {
+                                    ball.isPass = false; p.hasBall = true;
+                                    ball.holder = p; ball.passIgnore = null; ball.z = 5; caught = true;
+                                    
+                                    let oldTeam = ball.lastHolder ? (blueTeam.includes(ball.lastHolder) ? 'blue' : 'red') : null;
+                                    let newTeam = blueTeam.includes(p) ? 'blue' : 'red';
+                                    if (oldTeam !== newTeam && gameMode !== 'FREEPLAY') {
+                                        addPopup("INTERCEPTED!", p.x, p.y - 20, "#e74c3c");
+                                        shotClock = 24;
+                                        ball.frontcourtEstablished = false;
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                        if (!caught && ball.z <= 0) { ball.z = 0; ball.isPass = false; ball.isLoose = true; ball.vz = 6; ball.vx *= 0.6; ball.vy *= 0.6; }
+                    }
+                } else {
+                    let dx = ball.targetReceiver.x - ball.x; let dy = ball.targetReceiver.y - ball.y;
+                    let distToTarget = Math.hypot(dx, dy);
+
+                    if (distToTarget < ball.targetReceiver.radius + ball.radius) {
+                        ball.isPass = false; ball.targetReceiver.hasBall = true; ball.holder = ball.targetReceiver; ball.passIgnore = null; ball.z = 5;
+                    } else {
+                        ball.vx = (dx / distToTarget) * ball.passSpeed; ball.vy = (dy / distToTarget) * ball.passSpeed;
+                        ball.x += ball.vx * dtMult; ball.y += ball.vy * dtMult; ball.z = 4; 
+
+                        let opposingTeam = blueTeam.includes(ball.lastHolder) ? redTeam : blueTeam;
+                        for (let d of opposingTeam) {
+                            if (Math.hypot(d.x - ball.x, d.y - ball.y) < d.radius + ball.radius - 5) {
+                                ball.isPass = false; d.hasBall = true; ball.holder = d; ball.passIgnore = null;
+                                if (gameMode !== 'FREEPLAY') {
+                                    addPopup("STEAL!", ball.x, ball.y - 20, "#e74c3c"); 
+                                    shotClock = 24;
+                                    ball.frontcourtEstablished = false;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            } else if (ball.isLoose) {
+                ball.x += ball.vx * dtMult; ball.y += ball.vy * dtMult; ball.z += ball.vz * dtMult; ball.vz -= 0.35 * dtMult; 
+                if (ball.z <= 0) {
+                    ball.z = 0; ball.passIgnore = null; 
+                    if (ball.isDirectedShot) {
+                        if (ball.isFreeThrow) {
+                            ball.isDirectedShot = false;
+                            ball.isFreeThrow = false;
+                            foulData.shotsTaken++;
+                            
+                            if (ball.isMake) {
+                                let points = 1;
+                                if (blueTeam.includes(ball.shooter)) scorePlayer += points; else scoreCpu += points;
+                                updateUI(); 
+                                addPopup("MADE!", ball.x, ball.y - 20, "#2ecc71");
+                                
+                                ball.vz = 0; ball.vx = 0; ball.vy = 0; ball.isLoose = false;
+
+                                if (foulData.shotsTaken < foulData.shotsTotal) {
+                                    setTimeout(() => { if (foulData.active) foulData.state = 'SETUP'; }, 800);
+                                } else {
+                                    setTimeout(() => {
+                                        foulData.active = false;
+                                        foulData.state = 'IDLE';
+                                        let receivingTeam = blueTeam.includes(ball.shooter) ? redTeam : blueTeam;
+                                        if (gameMode === 'FREEPLAY') receivingTeam = blueTeam;
+                                        resetPositions(receivingTeam[0]); 
+                                    }, 800);
+                                }
+                            } else {
+                                ball.vz = 6; ball.vx *= -0.5; ball.vy *= -0.5; 
+                                
+                                if (foulData.shotsTaken < foulData.shotsTotal) {
+                                    ball.isLoose = false; 
+                                    setTimeout(() => { if (foulData.active) foulData.state = 'SETUP'; }, 1000);
+                                } else {
+                                    ball.isLoose = true;
+                                    foulData.active = false; 
+                                    foulData.state = 'IDLE';
+                                    shotClock = 24; 
+                                }
+                            }
+                        } else {
+                            if (ball.isMake && !foulData.active) {
+                                handleScore(ball.shooter);
+                            } else { 
+                                ball.vz = 6; ball.vx *= -0.5; ball.vy *= -0.5; 
+                            }
+                            ball.isDirectedShot = false; 
+                        }
+                    } else {
+                        ball.vz = Math.max(0, ball.vz * 0.6); 
+                        ball.vx *= Math.pow(0.9, dtMult); 
+                        ball.vy *= Math.pow(0.9, dtMult);
+                    }
+                }
+                if (ball.z < 15 && !ball.isDirectedShot) {
+                    let allPlayers = blueTeam.concat(redTeam);
+                    for (let p of allPlayers) {
+                        if (p === ball.passIgnore) continue; 
+                        let grabRadius = p === player && !isSimMode ? (p.radius + ball.radius + 15) : (p.radius + ball.radius);
+                        if (Math.hypot(p.x - ball.x, p.y - ball.y) < grabRadius) {
+                            
+                            let oldTeam = ball.shooter ? (blueTeam.includes(ball.shooter) ? 'blue' : 'red') : (ball.lastHolder ? (blueTeam.includes(ball.lastHolder) ? 'blue' : 'red') : null);
+                            let newTeam = blueTeam.includes(p) ? 'blue' : 'red';
+                            
+                            if (oldTeam !== newTeam) {
+                                shotClock = 24; 
+                                ball.frontcourtEstablished = false;
+                            } else if (ball.shooter) {
+                                shotClock = 24;
+                                ball.frontcourtEstablished = true; 
+                            }
+
+                            p.hasBall = true; ball.isLoose = false; ball.z = 0; ball.holder = p; ball.passIgnore = null; break;
+                        }
+                    }
+                }
+                
+                if (ball.x < ball.radius) { ball.x = ball.radius; ball.vx *= -1; }
+                if (ball.x > canvas.width - ball.radius) { ball.x = canvas.width - ball.radius; ball.vx *= -1; }
+                if (ball.y < ball.radius) { ball.y = ball.radius; ball.vy *= -1; }
+                if (ball.y > canvas.height - ball.radius) { ball.y = canvas.height - ball.radius; ball.vy *= -1; }
+                
+            } else if (ball.holder) {
+                ball.x = ball.holder.x + (ball.holder.color === blueTeam[0].color ? 10 : -10);
+                ball.y = ball.holder.y; ball.z = 5; 
+            }
+        }
+
+        function handleScore(shooter) {
+            let points = ball.points || 2; 
+            if (blueTeam.includes(shooter)) scorePlayer += points; else scoreCpu += points;
+            updateUI(); 
+            if (gameMode !== 'FREEPLAY') addPopup(points === 3 ? "SPLASH! (3PT)" : "SWISH!", ball.x, ball.y - 20, "#fff");
+            let receivingTeam = blueTeam.includes(shooter) ? redTeam : blueTeam;
+            if (gameMode === 'FREEPLAY') receivingTeam = blueTeam;
+            resetPositions(receivingTeam[0]); 
+        }
+
+        function resetPositions(newBallHandler = blueTeam[0]) {
+            let playerCount = gameMode === 'FREEPLAY' ? 1 : 5;
+            for(let i=0; i<playerCount; i++) {
+                if (blueTeam[i]) {
+                    blueTeam[i].x = 300; blueTeam[i].y = 120 + (i*90); blueTeam[i].hasBall = false;
+                    blueTeam[i].stunTimer = 0; blueTeam[i].sprinting = false; blueTeam[i].isoMoves = 0;
+                    blueTeam[i].guardTarget = i;
+                    blueTeam[i].targetX = blueTeam[i].baseTargetX; blueTeam[i].targetY = blueTeam[i].baseTargetY;
+                }
+            }
+            if (gameMode !== 'FREEPLAY') {
+                for(let i=0; i<5; i++) {
+                    if (redTeam[i]) {
+                        redTeam[i].x = 900; redTeam[i].y = 120 + (i*90); redTeam[i].hasBall = false;
+                        redTeam[i].stunTimer = 0; redTeam[i].sprinting = false; redTeam[i].isoMoves = 0;
+                        redTeam[i].guardTarget = i;
+                        redTeam[i].targetX = redTeam[i].baseTargetX; redTeam[i].targetY = redTeam[i].baseTargetY;
+                    }
+                }
+            } else {
+                player.x = 600; player.y = 300;
+            }
+            
+            ball.isLoose = false; ball.isPass = false; ball.isLob = false; ball.isFouled = false;
+            ball.isDirectedShot = false; ball.isFreeThrow = false;
+            ball.frontcourtEstablished = false; 
+            shotClock = 24;
+
+            if (newBallHandler) {
+                newBallHandler.hasBall = true; ball.holder = newBallHandler;
+            }
+            ball.passIgnore = null; ball.lastHolder = null;
+            updateUI();
+        }
+
+        function addPopup(text, x, y, color) { popups.push({ text, x, y, color, timer: 50 }); }
+        
+        function handlePopups(dtMult) {
+            for (let i = popups.length - 1; i >= 0; i--) {
+                popups[i].timer -= dtMult; popups[i].y -= 1 * dtMult;
+                if (popups[i].timer <= 0) popups.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawCourtLines();
+
+            if (foulData.active) {
+                blueTeam.forEach(drawEntity);
+                redTeam.forEach(drawEntity);
+
+                ctx.fillStyle = "#fff"; ctx.font = "bold 24px Courier New"; ctx.textAlign = "center";
+                let currentShot = Math.min(foulData.shotsTaken + 1, foulData.shotsTotal);
+                ctx.fillText(`FREE THROW ${currentShot} OF ${foulData.shotsTotal}`, 600, 100);
+                if (!isSimMode && foulData.state === 'SHOOTING' && blueTeam.includes(foulData.shooter)) {
+                    drawMeter(foulData.shooter.x, foulData.shooter.y-30, foulData.shooter.shotCharge);
+                }
+            } else {
+                blueTeam.forEach(drawEntity); 
+                if (gameMode !== 'FREEPLAY') redTeam.forEach(drawEntity);
+            }
+
+            ctx.fillStyle = "#e74c3c";
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(leftHoop.x, leftHoop.y, leftHoop.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(rightHoop.x, rightHoop.y, rightHoop.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            if ((ball.isLoose || ball.isPass || ball.isDirectedShot) && ball.z > 0) {
+                ctx.fillStyle = "rgba(0,0,0,0.3)";
+                ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2); ctx.fill();
+            }
+            let ballScale = 1 + (ball.z / 25);
+            ctx.fillStyle = ball.color;
+            ctx.beginPath(); 
+            ctx.arc(ball.x, ball.y - ball.z, ball.radius * ballScale, 0, Math.PI * 2); 
+            ctx.fill(); ctx.stroke();
+
+            if (player.isShooting && !isSimMode && !foulData.active) drawMeter(player.x, player.y - 30, player.shotCharge);
+            
+            if (!isSimMode && !foulData.active) {
+                ctx.fillStyle = "rgba(255,255,255,0.5)";
+                ctx.fillRect(player.x - 15, player.y + 18, 30, 4);
+                ctx.fillStyle = player.stamina > 20 ? "#3498db" : "#e74c3c";
+                ctx.fillRect(player.x - 15, player.y + 18, (player.stamina / 100) * 30, 4);
+            }
+
+            ctx.font = "bold 16px Courier New"; ctx.textAlign = "center";
+            popups.forEach(p => { ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y); });
+
+            if (gameState === "QUARTER_BREAK") {
+                ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = "#fff"; ctx.font = "40px Courier New";
+                ctx.fillText("END OF QUARTER", canvas.width/2, canvas.height/2);
+            } else if (gameState === "GAME_OVER") {
+                ctx.fillStyle = "rgba(0,0,0,0.8)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = "#fff"; ctx.font = "50px Courier New";
+                let winText = scorePlayer > scoreCpu ? "BLUE WINS!" : scorePlayer < scoreCpu ? "RED WINS!" : "TIE GAME!";
+                ctx.fillText("FINAL SCORE", canvas.width/2, canvas.height/2 - 40);
+                ctx.fillStyle = "#f90"; ctx.fillText(winText, canvas.width/2, canvas.height/2 + 20);
+                ctx.fillStyle = "#aaa"; ctx.font = "20px Courier New";
+                ctx.fillText("Press ESCAPE to return to the Main Menu", canvas.width/2, canvas.height/2 + 80);
+            }
+        }
+
+        function drawCourtLines() {
+            ctx.strokeStyle = "#fff"; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(canvas.width/2, 0); ctx.lineTo(canvas.width/2, canvas.height); ctx.stroke();
+            ctx.beginPath(); ctx.arc(canvas.width/2, canvas.height/2, 60, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeRect(0, 180, 180, 240); ctx.strokeRect(canvas.width - 180, 180, 180, 240);
+            ctx.beginPath(); ctx.arc(leftHoop.x, leftHoop.y, 280, -Math.PI/2, Math.PI/2); ctx.stroke();
+            ctx.beginPath(); ctx.arc(rightHoop.x, rightHoop.y, 280, Math.PI/2, -Math.PI/2); ctx.stroke();
+        }
+
+        function drawEntity(ent) {
+            ctx.fillStyle = ent.color;
+            if (ent.stunTimer > 0) ctx.globalAlpha = 0.5;
+            
+            ctx.beginPath(); ctx.arc(ent.x, ent.y, ent.radius, 0, Math.PI * 2); ctx.fill();
+            
+            if (ent.isContesting && !foulData.active) {
+                ctx.strokeStyle = "rgba(255, 255, 255, 0.3)"; ctx.lineWidth = 4;
+                ctx.beginPath(); ctx.arc(ent.x, ent.y, ent.radius + 8, 0, Math.PI * 2); ctx.stroke();
+            }
+
+            ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.stroke();
+            ctx.globalAlpha = 1.0;
+            
+            if (gameMode !== 'FREEPLAY' || ent === player) {
+                ctx.fillStyle = "#fff";
+                ctx.font = "bold 10px Courier New";
+                ctx.textAlign = "center";
+                ctx.fillText(POSITIONS[ent.id], ent.x, ent.y + 3);
+            }
+            
+            if(ent === player && !isSimMode && !foulData.active) {
+                ctx.strokeStyle = "#f1c40f";
+                ctx.beginPath(); ctx.arc(ent.x, ent.y, ent.radius + 3, 0, Math.PI * 2); ctx.stroke();
+            } else if (blueTeam.includes(ent) && ent !== player && !isSimMode && gameMode !== 'FREEPLAY' && !foulData.active) {
+                let mates = blueTeam.filter(tm => tm !== player);
+                let iconNum = mates.indexOf(ent) + 1;
+                ctx.fillStyle = "#fff"; ctx.font = "bold 12px Courier New"; ctx.textAlign = "center";
+                ctx.fillText(iconNum, ent.x, ent.y - 18);
+            }
+        }
+
+        function drawMeter(x, y, charge) {
+            let width = 40; let height = 8;
+            ctx.fillStyle = "#000"; ctx.fillRect(x - width/2, y, width, height);
+            
+            let margin = 0;
+            if (foulData.active) {
+                margin = player.shooting / 8; 
+            } else {
+                let contestData = getContestPercent(player, rightHoop, redTeam);
+                let contestPct = contestData.pct;
+
+                let distToHoop = Math.hypot(rightHoop.x - player.x, rightHoop.y - player.y);
+                let distPenalty = Math.max(0, (distToHoop - 50) / 40);
+                
+                let isMovingInput = keys["KeyW"] || keys["KeyS"] || keys["KeyA"] || keys["KeyD"];
+                let movingPenalty = isMovingInput ? 3 : 0;
+
+                let baseMargin;
+                let minMargin = 2;
+
+                if (distToHoop <= 100) {
+                    if (contestData.defender && gameMode !== 'FREEPLAY') {
+                        let heightDiff = player.height - contestData.defender.height;
+                        contestPct -= (heightDiff * 0.025);
+                        contestPct = Math.max(0, Math.min(1, contestPct));
+                    }
+                    baseMargin = Math.max(8, 16 - movingPenalty);
+                } else {
+                    let shotMultiplier = player.shooting / 100;
+                    let deepRangePenalty = 0;
+                    
+                    if (distToHoop > 310) {
+                        let excessDist = distToHoop - 310;
+                        let ratingShortfall = Math.max(0, 88 - player.shooting);
+                        deepRangePenalty = excessDist * (ratingShortfall * 0.06); 
+                        if (player.shooting < 80) deepRangePenalty += excessDist * 0.4;
+                        minMargin = 0.2;
+                    }
+                    
+                    baseMargin = Math.max(minMargin, (14 - distPenalty - movingPenalty - deepRangePenalty) * (shotMultiplier * 1.2));
+                }
+
+                margin = baseMargin * (1 - (contestPct * 0.85));
+            }
+            
+            ctx.fillStyle = "#2ecc71";
+            let zoneWidth = Math.max(0.5, margin); 
+            let idealX = (x - width/2) + (60 / 100) * width; 
+            ctx.fillRect(idealX - zoneWidth/2, y, zoneWidth, height);
+            ctx.fillStyle = "#fff";
+            let cursorX = (x - width/2) + (charge / 100) * width;
+            ctx.fillRect(cursorX - 2, y - 2, 4, height + 4);
+        }
+
+        function updateUI() {
+            document.getElementById("score-player").innerText = scorePlayer;
+            document.getElementById("score-cpu").innerText = scoreCpu;
+            let scEl = document.getElementById("shot-clock");
+            if (gameMode === 'FREEPLAY') {
+                document.getElementById("clock").innerText = "∞";
+                document.getElementById("quarter-info").innerText = "PRACTICE";
+                scEl.innerText = "";
+            } else {
+                document.getElementById("quarter-info").innerText = "QUARTER " + (quarter > 4 ? 4 : quarter);
+                let mins = Math.floor(timeRemaining / 60); let secs = timeRemaining % 60;
+                document.getElementById("clock").innerText = mins + ":" + (secs < 10 ? "0" : "") + secs;
+                
+                scEl.innerText = Math.ceil(shotClock);
+                if (shotClock <= 5) scEl.classList.add("shot-clock-danger");
+                else scEl.classList.remove("shot-clock-danger");
+            }
+        }
+    </script>
+</body>
+</html>
